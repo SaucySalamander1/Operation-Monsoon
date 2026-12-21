@@ -599,22 +599,31 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif screen == "play" and mouse.button_index == MOUSE_BUTTON_RIGHT:
 			camera_mode = (camera_mode + 1) % 3
 
-func _update_camera(_dt: float) -> void:
-	if camera == null:
+func _update_camera(dt: float) -> void:
+	if camera == null or helicopter == null:
 		return
-	var forward := Vector3(sin(deg_to_rad(yaw)), 0, cos(deg_to_rad(yaw)))
+	var forward := Vector3(sin(deg_to_rad(yaw)), 0.0, cos(deg_to_rad(yaw)))
+	var desired_position: Vector3
+	var target: Vector3
 	if screen != "play":
-		camera.position = Vector3(950, 650, 950)
-		camera.look_at(Vector3.ZERO, Vector3.UP)
+		desired_position = Vector3(950, 650, 950)
+		target = Vector3.ZERO
 	elif camera_mode == 0:
-		camera.position = pos - forward * 210.0 + Vector3(0, 135, 0)
-		camera.look_at(pos + forward * 40.0, Vector3.UP)
+		# Third-person chase: elevated, behind the helicopter, with enough
+		# distance to see the rescue area and the helicopter at once.
+		desired_position = pos - forward * 155.0 + Vector3(0, 92, 0)
+		target = pos + forward * 72.0 + Vector3(0, -8, 0)
 	elif camera_mode == 1:
-		camera.position = pos + forward * 18.0 + Vector3(0, 6, 0)
-		camera.look_at(pos + forward * 220.0 + Vector3(0, -75, 0), Vector3.UP)
+		# Cockpit view: place the camera just above the cabin and look forward.
+		desired_position = pos + Vector3(0, 7.0, 0) + forward * 5.0
+		target = desired_position + forward * 180.0 + Vector3(0, -8.0, 0)
 	else:
-		camera.position = Vector3(0, 1250, -520)
-		camera.look_at(Vector3(0, 0, -20), Vector3.FORWARD)
+		# Overhead map view follows the aircraft instead of a fixed world point.
+		desired_position = pos + Vector3(0, 390.0, 0) - forward * 8.0
+		target = pos + Vector3(0, -35.0, 0)
+	var blend := 1.0 - exp(-maxf(dt, 0.0) * (7.5 if camera_mode == 1 else 4.0))
+	camera.position = camera.position.lerp(desired_position, blend)
+	camera.look_at(target, Vector3.UP)
 	helicopter.position = pos
 	helicopter.rotation.y = deg_to_rad(yaw)
 
@@ -622,7 +631,7 @@ func _update_hud() -> void:
 	if hud == null:
 		return
 	if screen == "play":
-		hud.text = "%s   |   Time: %ds   |   Fuel: %d%%   |   Flood: %.1fm\nRescued: %d/%d   |   Aboard: %d   |   Wind: %d°   |   View: %s\nW/S Fly  A/D Turn  E/Q Lift  Space/Click Rescue or Drop  ←/→ Wind  V View  N Night  P Pause  R Retry  Esc Menu" % [LEVELS[level_index].name, int(time_left), int(fuel), water, score, int(LEVELS[level_index].villagers), carrying.size(), int(wind_angle), ["Third person", "Cockpit", "Overhead"][camera_mode]]
+		hud.text = "%s   |   Time: %ds   |   Fuel: %d%%   |   Flood: %.1fm\nRescued: %d/%d   |   Aboard: %d   |   Wind: %d°   |   View: %s\nW/S Fly  A/D Turn  E/Q Lift  Space/Click Rescue or Drop  ←/→ Wind  V View  N Night  P Pause  R Retry  Esc Menu" % [LEVELS[level_index].name, int(time_left), int(fuel), water, score, int(LEVELS[level_index].villagers), carrying.size(), int(wind_angle), ["Third-person chase", "Cockpit / FPP", "Overhead map"][camera_mode]]
 		if paused:
 			hud.text += "\nPAUSED — press P to resume"
 		elif message_timer > 0.0:
