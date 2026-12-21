@@ -142,6 +142,31 @@ func _build_world() -> void:
 	camera.fov = 60
 	world_root.add_child(camera)
 	_build_helicopter()
+	_build_rain()
+
+func _build_rain() -> void:
+	var rain := GPUParticles3D.new()
+	rain.name = "MonsoonRain"
+	rain.amount = 900
+	rain.lifetime = 2.0
+	rain.visibility_aabb = AABB(Vector3(-700, -100, -700), Vector3(1400, 700, 1400))
+	var particle_material := ParticleProcessMaterial.new()
+	particle_material.direction = Vector3(-0.2, -1.0, 0.12)
+	particle_material.spread = 7.0
+	particle_material.initial_velocity_min = 260.0
+	particle_material.initial_velocity_max = 360.0
+	particle_material.gravity = Vector3(0, -25, 0)
+	rain.process_material = particle_material
+	var streak := QuadMesh.new()
+	streak.size = Vector2(0.25, 4.0)
+	var streak_material := StandardMaterial3D.new()
+	streak_material.albedo_color = Color(0.72, 0.84, 0.94, 0.55)
+	streak_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	streak_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	streak.material = streak_material
+	rain.draw_pass_1 = streak
+	rain.position = Vector3(0, 250, 0)
+	world_root.add_child(rain)
 
 func _build_helicopter() -> void:
 	helicopter = Node3D.new()
