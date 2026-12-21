@@ -325,12 +325,37 @@ func _add_house(p: Vector2, footprint: Vector2, height: float, color: Color, tow
 		window.position = Vector3(p.x, height - 20, p.y + footprint.y / 2.0 + 1)
 		world_root.add_child(window)
 	if is_survivor:
-		var person := _mesh_sphere(7, Color("f28a28"))
-		person.position = Vector3(p.x, height + 10, p.y)
-		world_root.add_child(person)
-		var beacon := _mesh_box(Vector3(5, 34, 5), Color("ffe22b"))
-		beacon.position = Vector3(p.x, height + 39, p.y)
+		_add_human(Vector3(p.x, height + 4, p.y), false)
+		var beacon := _mesh_box(Vector3(5, 30, 5), Color("ffe22b"))
+		beacon.position = Vector3(p.x, height + 37, p.y)
 		world_root.add_child(beacon)
+
+func _add_human(at: Vector3, celebrating: bool) -> Node3D:
+	var person := Node3D.new()
+	person.position = at
+	world_root.add_child(person)
+	var shirt_color := Color("278c55") if celebrating else Color("e77a27")
+	var torso := _mesh_box(Vector3(8, 13, 5), shirt_color)
+	torso.position.y = 10
+	person.add_child(torso)
+	var head := _mesh_sphere(4.0, Color("c98b62"))
+	head.position.y = 20
+	person.add_child(head)
+	for side in [-1.0, 1.0]:
+		var arm := _mesh_box(Vector3(3, 11, 3), Color("c98b62"))
+		arm.position = Vector3(side * 6.0, 13, 0)
+		arm.rotation.z = deg_to_rad(-22.0 * side)
+		person.add_child(arm)
+		var leg := _mesh_box(Vector3(3.5, 10, 4), Color("263c56"))
+		leg.position = Vector3(side * 2.2, 1, 0)
+		person.add_child(leg)
+	if celebrating:
+		for side in [-1.0, 1.0]:
+			var raised_arm := _mesh_box(Vector3(3, 13, 3), Color("c98b62"))
+			raised_arm.position = Vector3(side * 7.0, 20, 0)
+			raised_arm.rotation.z = deg_to_rad(55.0 * side)
+			person.add_child(raised_arm)
+	return person
 
 func _build_terrain() -> void:
 	var ground := _mesh_box(Vector3(MAP * 2, 3, MAP * 2), Color("638b55"))
@@ -443,7 +468,11 @@ func _finish_drop() -> void:
 	drop_progress = -1.0
 	score += count
 	fuel = FUEL_MAX
-	_say("%d villager(s) safe! Fuel refilled." % count)
+	# Show the rescued people celebrating together at the safe helipad.
+	for i in range(count):
+		var angle := TAU * float(i) / maxf(1.0, float(count))
+		_add_human(Vector3(SAFE.x + cos(angle) * 42.0, SAFE_TOP + 3.0, SAFE.y + sin(angle) * 42.0), true)
+	_say("%d survivors are home! They're celebrating! Fuel refilled." % count, 3.5)
 	if score == int(LEVELS[level_index].villagers):
 		_end_game("Level %d complete!" % (level_index + 1), true)
 
@@ -608,4 +637,4 @@ func _on_start() -> void:
 
 func _on_help() -> void:
 	menu_label.text = "CONTROLS & HELP"
-	status_label.text = "W/S: fly forward/back • A/D: turn • E/Q: lift up/down\nSpace or left click: rescue / unload group • ←/→: change wind\nV or right click: camera • N: night • P: pause • R: retry\nRescue every marked survivor and return to the H landing pad.\nAvoid buildings, trees and rising floodwater; watch fuel and time."
+	status_label.text = "W/S: forward/back • A/D: turn • E or Up Arrow: ascend • Q or Down Arrow: descend\nSpace or left click: rescue / unload group • ←/→: change wind\nV or right click: camera • N: night • P: pause • R: retry\nRescue every marked survivor and return to the H landing pad.\nCompensate for gusting monsoon winds; avoid buildings, trees and rising floodwater."
