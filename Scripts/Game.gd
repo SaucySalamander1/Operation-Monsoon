@@ -250,18 +250,50 @@ func _generate_level() -> void:
 	for i in range(int(cfg.empty)):
 		var spot := _free_spot(rng, taken, 80.0, 0.0, 9999.0)
 		_add_house(spot, Vector2(60,60), rng.randf_range(45.0,80.0), Color("a6a68c"), false)
+	_build_road_network()
+	# Populate every level with a dense mix of homes and trees between rescue sites.
+	for i in range(72):
+		var spot := _free_spot(rng, taken, 42.0, 0.0, 9999.0)
+		if spot == Vector2.ZERO:
+			continue
+		if i % 4 == 0:
+			_add_tree(spot, rng)
+		else:
+			_add_house(spot, Vector2(rng.randf_range(48,76), rng.randf_range(48,76)), rng.randf_range(32,82), ROOFS[rng.randi_range(0, ROOFS.size()-1)], false)
 	for i in range(int(cfg.trees)):
-		var spot := _free_spot(rng, taken, 45.0, 0.0, 9999.0)
-		var tree_data := {"p":spot, "trunk":rng.randf_range(35,48), "radius":rng.randf_range(20,28)}
-		trees.append(tree_data)
-		var trunk := _mesh_box(Vector3(8, tree_data.trunk, 8), Color("684323"))
-		trunk.position = Vector3(spot.x, tree_data.trunk / 2.0, spot.y)
-		world_root.add_child(trunk)
-		var crown := _mesh_sphere(tree_data.radius, Color("26713a"))
-		crown.position = Vector3(spot.x, tree_data.trunk + tree_data.radius * 0.55, spot.y)
-		world_root.add_child(crown)
+		var spot := _free_spot(rng, taken, 38.0, 0.0, 9999.0)
+		if spot != Vector2.ZERO:
+			_add_tree(spot, rng)
 	_build_terrain()
 	_build_base()
+
+func _build_road_network() -> void:
+	for x in [-420.0, -210.0, 0.0, 210.0, 420.0]:
+		var road := _mesh_box(Vector3(34, 0.8, MAP * 2.0), Color("343b40"))
+		road.position = Vector3(x, 0.15, 0)
+		world_root.add_child(road)
+	for z in [-420.0, -210.0, 0.0, 210.0, 420.0]:
+		var road := _mesh_box(Vector3(MAP * 2.0, 0.8, 30), Color("3b4246"))
+		road.position = Vector3(0, 0.15, z)
+		world_root.add_child(road)
+
+func _add_tree(spot: Vector2, rng: RandomNumberGenerator) -> void:
+	var trunk_height := rng.randf_range(30.0, 48.0)
+	var radius := rng.randf_range(18.0, 28.0)
+	trees.append({"p":spot, "trunk":trunk_height, "radius":radius})
+	var trunk := MeshInstance3D.new()
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 3.0
+	trunk_mesh.bottom_radius = 5.0
+	trunk_mesh.height = trunk_height
+	trunk.mesh = trunk_mesh
+	trunk.material_override = _material(Color("65432d"))
+	trunk.position = Vector3(spot.x, trunk_height / 2.0, spot.y)
+	world_root.add_child(trunk)
+	for offset in [Vector3.ZERO, Vector3(radius * 0.5, -3, 0), Vector3(-radius * 0.45, -2, radius * 0.3)]:
+		var crown := _mesh_sphere(radius * (1.0 if offset == Vector3.ZERO else 0.72), Color(["285c35", "347444", "416f3b"][rng.randi_range(0,2)]))
+		crown.position = Vector3(spot.x, trunk_height + radius * 0.45, spot.y) + offset
+		world_root.add_child(crown)
 
 func _free_spot(rng: RandomNumberGenerator, taken: Array[Dictionary], radius: float, nearest: float, farthest: float) -> Vector2:
 	for attempt in range(5000):
@@ -352,8 +384,10 @@ func _update_game(dt: float) -> void:
 		var landed := _over_safe(pos) and pos.y - SKID <= SAFE_TOP + 0.5
 		if not landed:
 			var angle := deg_to_rad(wind_angle)
-			pos.x += cos(angle) * float(LEVELS[level_index].wind) * dt
-			pos.z += sin(angle) * float(LEVELS[level_index].wind) * dt
+			var gust := float(LEVELS[level_index].wind) * (1.0 + 0.55 * sin(clock * 1.7) + 0.25 * sin(clock * 3.9))
+			gust_strength = gust
+			pos.x += cos(angle) * gust * dt
+			pos.z += sin(angle) * gust * dt
 		pos.x = clampf(pos.x, -MAP, MAP)
 		pos.z = clampf(pos.z, -MAP, MAP)
 		pos.y = minf(pos.y, float(LEVELS[level_index].ceiling) + SKID)
@@ -483,9 +517,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			yaw += 6.0
 		elif key.keycode == KEY_D:
 			yaw -= 6.0
-		elif key.keycode == KEY_E:
+		elif key.keycode == KEY_E or key.keycode == KEY_UP:
 			velocity.y = CLIMB_SPEED
-		elif key.keycode == KEY_Q:
+		elif key.keycode == KEY_Q or key.keycode == KEY_DOWN:
 			velocity.y = -CLIMB_SPEED
 		elif key.keycode == KEY_SPACE:
 			_rescue_or_drop()
