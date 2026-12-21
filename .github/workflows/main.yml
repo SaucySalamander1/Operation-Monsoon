@@ -1,0 +1,86 @@
+
+name: Build Operation Monsoon for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Download project
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.3
+        shell: pwsh
+        run: |
+          Invoke-WebRequest `
+            -Uri "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_win64.exe.zip" `
+            -OutFile "$env:RUNNER_TEMP/godot.zip"
+
+          Expand-Archive "$env:RUNNER_TEMP/godot.zip" "$env:RUNNER_TEMP/godot" -Force
+
+          $godot = Get-ChildItem "$env:RUNNER_TEMP/godot" -Filter "*.exe" | Select-Object -First 1
+          "GODOT_EXE=$($godot.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Install export templates
+        shell: pwsh
+        run: |
+          Invoke-WebRequest `
+            -Uri "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" `
+            -OutFile "$env:RUNNER_TEMP/templates.tpz"
+
+          Expand-Archive "$env:RUNNER_TEMP/templates.tpz" "$env:RUNNER_TEMP/templates" -Force
+
+          $templateDir = Join-Path $env:APPDATA "Godot\export_templates\4.3.stable"
+          New-Item -ItemType Directory -Force -Path $templateDir | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/templates\templates\*" $templateDir -Recurse -Force
+
+      - name: Create export preset
+        shell: pwsh
+        run: |
+          @'
+          [preset.0]
+          name="Windows Desktop"
+          platform="Windows Desktop"
+          runnable=true
+          dedicated_server=false
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path="build/Operation_Monsoon.exe"
+          encrypt_pck=false
+          encrypt_directory=false
+
+          [preset.0.options]
+          binary_format/architecture="x86_64"
+          '@ | Set-Content -Path "export_presets.cfg" -Encoding utf8
+
+      - name: Import Godot project
+        shell: pwsh
+        run: |
+          & "$env:GODOT_EXE" --headless --editor --path . --quit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Export Windows game
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "build" | Out-Null
+          & "$env:GODOT_EXE" --headless --path . --export-release "Windows Desktop" "build/Operation_Monsoon.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package Windows game
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "build\*" -DestinationPath "Operation_Monsoon_Windows.zip" -Force
+
+      - name: Upload Windows game
+        uses: actions/upload-artifact@v4
+        with:
+          name: Operation-Monsoon-Windows
+          path: Operation_Monsoon_Windows.zip
+          if-no-files-found: error
